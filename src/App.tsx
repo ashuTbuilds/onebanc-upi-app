@@ -423,7 +423,7 @@ const ActiveScreenRenderer: React.FC = () => {
       return <SimpleFlowScreen header="Flight booking" kicker="BOOKING CONFIRMED" title="New Delhi to Mumbai" description="24 Dec · 1 adult · Non-stop" bigValue={formatINR(state.lastFlight.price)} rows={[['Flight', state.lastFlight.code], ['Departs DEL (T3)', state.lastFlight.depart], ['Arrives BOM (T2)', state.lastFlight.arrive]]} cta="Back to Tickets & Travel" ctaAction={() => navigate('travel-hub')} successIcon />;
     case 'trains': return <TrainsScreen />;
     case 'train-confirmed':
-      return <SimpleFlowScreen header="Train booking" kicker="BOOKING CONFIRMED" title="New Delhi to Mumbai Central" description={`24 Dec · ${state.lastTrain.cls} · 1 passenger`} bigValue={formatINR(state.lastTrain.price)} rows={[['Train', `${state.lastTrain.num} · ${state.lastTrain.name}`], ['Departs NDLS', state.lastTrain.depart], ['Arrives BCT', state.lastTrain.arrive]]} cta="Back to Tickets & Travel" ctaAction={() => navigate('travel-hub')} successIcon />;
+      return <SimpleFlowScreen header="Train booking" kicker="BOOKING CONFIRMED" title={state.lastTrain.routeLabel === 'BCT → NDLS' ? 'Mumbai Central to New Delhi' : 'New Delhi to Mumbai Central'} description={`${state.lastTrain.date || '24 Dec'} · ${state.lastTrain.cls} · ${state.lastTrain.passengers || 1} ${(state.lastTrain.passengers || 1) === 1 ? 'passenger' : 'passengers'}`} bigValue={formatINR(state.lastTrain.price)} rows={[['Train', `${state.lastTrain.num} · ${state.lastTrain.name}`], ['Departs', state.lastTrain.depart], ['Arrives', state.lastTrain.arrive], ['Paid from', 'OneBanc Salary ••4821']]} cta="Back to Tickets & Travel" ctaAction={() => navigate('travel-hub')} successIcon />;
     case 'bus-tickets': return <TravelQuickScreen kind="bus" />;
     case 'movie-ticket': return <TravelQuickScreen kind="movie" />;
     case 'events': return <TravelQuickScreen kind="events" />;
@@ -531,16 +531,16 @@ const RealOneBancApp: React.FC = () => {
           </motion.div>
         </AnimatePresence>
 
-        {/* Top-anchored native toast — NEVER overlaps bottom primary CTAs! */}
+        {/* Dynamic-Island top toast — NEVER overlaps page headers or bottom CTAs! */}
         <AnimatePresence>
           {toast && (
             <motion.div
               initial={{ opacity: 0, y: -14, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -10, scale: 0.96 }}
-              className="pointer-events-none absolute top-[50px] left-4 right-4 z-50 flex justify-center"
+              className="pointer-events-none absolute top-[8px] left-12 right-12 z-50 flex justify-center"
             >
-              <div className="bg-[#0D1120]/95 text-white text-[12px] font-semibold px-4 py-2.5 rounded-full shadow-xl text-center backdrop-blur-md">
+              <div className="bg-[#0D1120]/96 text-white text-[11px] font-semibold px-3.5 py-1.5 rounded-full shadow-xl text-center backdrop-blur-md truncate max-w-full">
                 {toast}
               </div>
             </motion.div>

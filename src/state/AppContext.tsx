@@ -55,7 +55,7 @@ interface AppState {
   lastRechargePlan: { price: number; data: string; perk: string };
   lastGoldOrder: { weight: number; total: number; metal: 'gold' | 'silver' };
   lastFlight: { code: string; depart: string; arrive: string; price: number };
-  lastTrain: { name: string; num: string; cls: string; price: number; depart: string; arrive: string };
+  lastTrain: { name: string; num: string; cls: string; price: number; depart: string; arrive: string; date?: string; passengers?: number; routeLabel?: string };
   lastPayAmount: number;
   lastScannedMerchant: { name: string; upiId: string; initials: string };
   lastGoalCreated: { name: string; target: number; date: string };
@@ -190,7 +190,7 @@ interface AppContextValue {
   buyDigitalMetal: (metal: 'gold' | 'silver', inrAmount: number) => void;
   sellDigitalMetal: (metal: 'gold' | 'silver', inrAmount: number) => void;
   setLastFlight: (f: { code: string; depart: string; arrive: string; price: number }) => void;
-  setLastTrain: (t: { name: string; num: string; cls: string; price: number; depart: string; arrive: string }) => void;
+  setLastTrain: (t: { name: string; num: string; cls: string; price: number; depart: string; arrive: string; date?: string; passengers?: number; routeLabel?: string }) => void;
   setLastPayAmount: (amt: number) => void;
   setScannedMerchant: (m: { name: string; upiId: string; initials: string }) => void;
   createGoal: (name: string, target: number, date: string) => void;
@@ -573,35 +573,86 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           };
         }),
       setLastFlight: (f: { code: string; depart: string; arrive: string; price: number }) =>
-        setState((s) => ({
-          ...s,
-          lastFlight: f,
-          bookedTravel: [
-            {
-              id: `fl-${Date.now()}`,
-              title: `DEL → BOM · ${f.code}`,
-              subtitle: `24 Dec · ${f.depart} → ${f.arrive}`,
-              status: 'Confirmed',
-              route: 'flights',
-            },
-            ...s.bookedTravel.filter((b) => !b.title.startsWith('DEL → BOM')),
-          ],
-        })),
-      setLastTrain: (t: { name: string; num: string; cls: string; price: number; depart: string; arrive: string }) =>
-        setState((s) => ({
-          ...s,
-          lastTrain: t,
-          bookedTravel: [
-            {
-              id: `tr-${Date.now()}`,
-              title: `NDLS → BCT · ${t.num} ${t.name}`,
-              subtitle: `24 Dec · ${t.cls} · ${t.depart}`,
-              status: 'Confirmed',
-              route: 'trains',
-            },
-            ...s.bookedTravel.filter((b) => !b.title.startsWith('NDLS → BCT')),
-          ],
-        })),
+        setState((s) => {
+          const utr = `4356${Math.floor(10000000 + Math.random() * 89999999)}`;
+          return {
+            ...s,
+            lastFlight: f,
+            availableBalance: Math.max(0, s.availableBalance - f.price),
+            transactions: [
+              {
+                id: `tx-fl-${Date.now()}`,
+                merchant: `${f.code} · DEL → BOM`,
+                subtitle: `Just now · UTR ${utr}`,
+                time: 'Just now',
+                dateGroup: 'TODAY',
+                amount: f.price,
+                type: 'debit',
+                utr,
+                category: 'Travel',
+                iconBg: '#1E3A8A',
+                iconColor: '#FFFFFF',
+                iconText: 'FL',
+                upiTo: 'flights@onebanc',
+                note: `Flight booking (${f.depart})`,
+                detailRoute: 'tx-detail-chaayos',
+              },
+              ...s.transactions,
+            ],
+            bookedTravel: [
+              {
+                id: `fl-${Date.now()}`,
+                title: `DEL → BOM · ${f.code}`,
+                subtitle: `24 Dec · ${f.depart} → ${f.arrive}`,
+                status: 'Confirmed',
+                route: 'flights',
+              },
+              ...s.bookedTravel.filter((b) => !b.title.startsWith('DEL → BOM')),
+            ],
+          };
+        }),
+      setLastTrain: (t: { name: string; num: string; cls: string; price: number; depart: string; arrive: string; date?: string; passengers?: number; routeLabel?: string }) =>
+        setState((s) => {
+          const utr = `4356${Math.floor(10000000 + Math.random() * 89999999)}`;
+          const rLabel = t.routeLabel || 'NDLS → BCT';
+          const dateLabel = t.date || '24 Dec';
+          const pax = t.passengers || 1;
+          return {
+            ...s,
+            lastTrain: t,
+            availableBalance: Math.max(0, s.availableBalance - t.price),
+            transactions: [
+              {
+                id: `tx-tr-${Date.now()}`,
+                merchant: `IRCTC · ${t.num} ${t.name}`,
+                subtitle: `Just now · UTR ${utr}`,
+                time: 'Just now',
+                dateGroup: 'TODAY',
+                amount: t.price,
+                type: 'debit',
+                utr,
+                category: 'Travel',
+                iconBg: '#1E3A8A',
+                iconColor: '#FFFFFF',
+                iconText: 'TR',
+                upiTo: 'irctc.rail@sbi',
+                note: `${rLabel} · ${dateLabel} · ${t.cls} · ${pax} pax`,
+                detailRoute: 'tx-detail-chaayos',
+              },
+              ...s.transactions,
+            ],
+            bookedTravel: [
+              {
+                id: `tr-${Date.now()}`,
+                title: `${rLabel} · ${t.num} ${t.name}`,
+                subtitle: `${dateLabel} · ${t.cls} · ${pax} ${pax === 1 ? 'Adult' : 'Adults'} · ${t.depart}`,
+                status: 'Confirmed',
+                route: 'trains',
+              },
+              ...s.bookedTravel.filter((b) => !b.title.includes(t.num) && !b.title.startsWith(rLabel)),
+            ],
+          };
+        }),
       setLastPayAmount: (amt: number) => setState((s) => ({ ...s, lastPayAmount: amt })),
       setScannedMerchant: (m: { name: string; upiId: string; initials: string }) =>
         setState((s) => ({ ...s, lastScannedMerchant: m })),

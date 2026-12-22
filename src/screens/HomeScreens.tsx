@@ -30,6 +30,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { StatusBar } from '../components/ui/StatusBar';
+import { BankLogo } from '../components/ui/BrandIcons';
 import { BottomNav } from '../components/ui/BottomNav';
 import { DayArc } from '../components/ui/DayArc';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
@@ -483,9 +484,9 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
             </div>
             <div className="divide-y divide-[#0D1120]/6">
               {[
-                { badge: 'DLF', bg: '#E8EDF5', fg: '#0D1120', name: 'DLF Rent · AutoPay', due: 'Tomorrow', amt: '₹18,000', route: 'upi-autopay' as RouteId },
-                { badge: '⚡', bg: '#1D4ED8', fg: '#FFFFFF', name: 'DHBVN Electricity', due: 'In 2 days', amt: '₹1,840', route: 'bill-electricity' as RouteId },
-                { badge: 'Jio', bg: '#DC2626', fg: '#FFFFFF', name: 'Jio Postpaid · AutoPay', due: 'In 6 days', amt: '₹399', route: 'mobile-recharge' as RouteId },
+                { bank: 'dlf' as const, name: 'DLF Rent · AutoPay', due: 'Tomorrow', amt: '₹18,000', route: 'upi-autopay' as RouteId },
+                { bank: 'dhbvn' as const, name: 'DHBVN Electricity', due: 'In 2 days', amt: '₹1,840', route: 'bill-electricity' as RouteId },
+                { bank: 'jio' as const, name: 'Jio Postpaid · AutoPay', due: 'In 6 days', amt: '₹399', route: 'mobile-recharge' as RouteId },
               ].map((b) => (
                 <button
                   key={b.name}
@@ -493,12 +494,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
                   onClick={() => go(b.route)}
                   className="w-full min-h-[48px] py-2 flex items-center gap-2.5 text-left active:opacity-75"
                 >
-                  <div
-                    className="w-8 h-8 rounded-full flex items-center justify-center text-[9.5px] font-extrabold shrink-0"
-                    style={{ background: b.bg, color: b.fg }}
-                  >
-                    {b.badge}
-                  </div>
+                  <BankLogo bank={b.bank} size={32} className={b.bank === 'jio' ? 'rounded-full' : 'rounded-[10px]'} />
                   <span className="text-[12.5px] font-semibold text-[#0D1120] leading-snug flex-1 min-w-0">
                     {b.name}
                   </span>

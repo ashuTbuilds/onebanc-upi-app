@@ -23,6 +23,7 @@ import {
   Users,
 } from 'lucide-react';
 import { StatusBar } from '../components/ui/StatusBar';
+import { BankLogo } from '../components/ui/BrandIcons';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { BottomNav } from '../components/ui/BottomNav';
 import { QrGraphic, formatINR } from '../components/ui/Avatar';
@@ -181,11 +182,7 @@ export const MobileRechargeScreen: React.FC = () => {
       <ScreenHeader
         title="Mobile Recharge"
         subtitle="+91 98104 22190 · Jio Prepaid"
-        right={
-          <div className="w-9 h-9 rounded-full bg-[#DC2626] text-white text-[10px] font-extrabold flex items-center justify-center">
-            Jio
-          </div>
-        }
+        right={<BankLogo bank="jio" size={36} />}
       />
       <div className="flex-1 overflow-y-auto no-scrollbar px-4 pb-3 space-y-3">
         <div className="flex gap-2">
@@ -267,7 +264,9 @@ export const TravelHubScreen: React.FC = () => {
             <span className="text-white/65">Valid till 11:59 PM</span>
           </div>
           <div className="text-[17px] font-extrabold">Huda City → Rajiv Chowk</div>
-          <p className="text-[11.5px] text-white/65 mt-0.5">Yellow Line · 1 Adult · ₹50 paid</p>
+          <p className="text-[11.5px] text-white/65 mt-0.5 tabular-nums">
+            Yellow Line · {state.metroQty} {state.metroQty === 1 ? 'Adult' : 'Adults'} · {formatINR(state.metroQty * 50)} paid
+          </p>
         </button>
 
         <div>
@@ -413,10 +412,50 @@ export const BookTicketScreen: React.FC = () => {
 };
 
 export const TrainsScreen: React.FC = () => {
-  const { setLastTrain, navigate } = useApp();
+  const { state, setLastTrain, navigate, showToast } = useApp();
+  const [swapped, setSwapped] = useState(false);
+  const [date, setDate] = useState('24 Dec');
+  const [pax, setPax] = useState(1);
+  const [selectedTrainId, setSelectedTrainId] = useState('12952');
   const [cls, setCls] = useState<'3A' | '2A' | '1A'>('3A');
-  const priceMap = { '3A': 2480, '2A': 3540, '1A': 5890 };
-  const availMap = { '3A': 'AVL 18', '2A': 'AVL 7', '1A': 'WL 2' };
+
+  const trains = [
+    {
+      num: '12952',
+      name: 'Mumbai Rajdhani',
+      depart: swapped ? '17:00' : '16:55',
+      arrive: swapped ? '08:32' : '08:35',
+      dur: '15h 40m',
+      prices: { '3A': 2480, '2A': 3540, '1A': 5890 },
+      avail: { '3A': 'AVL 18', '2A': 'AVL 7', '1A': 'WL 2' },
+    },
+    {
+      num: '12954',
+      name: 'August Kranti Raj',
+      depart: swapped ? '17:10' : '17:15',
+      arrive: swapped ? '09:43' : '10:05',
+      dur: '16h 50m',
+      prices: { '3A': 2390, '2A': 3380, '1A': 5640 },
+      avail: { '3A': 'AVL 24', '2A': 'AVL 11', '1A': 'AVL 3' },
+    },
+    {
+      num: '12956',
+      name: 'Tejas Rajdhani',
+      depart: swapped ? '16:25' : '16:30',
+      arrive: swapped ? '08:05' : '08:10',
+      dur: '15h 40m',
+      prices: { '3A': 2590, '2A': 3680, '1A': 6020 },
+      avail: { '3A': 'AVL 9', '2A': 'AVL 4', '1A': 'AVL 2' },
+    },
+  ];
+
+  const activeTrain = trains.find((t) => t.num === selectedTrainId) ?? trains[0];
+  const fromCode = swapped ? 'BCT' : 'NDLS';
+  const fromCity = swapped ? 'Mumbai Central' : 'New Delhi';
+  const toCode = swapped ? 'NDLS' : 'BCT';
+  const toCity = swapped ? 'New Delhi' : 'Mumbai Central';
+  const total = activeTrain.prices[cls] * pax;
+
   return (
     <div className="w-full h-full bg-[#F6F7F9] flex flex-col">
       <StatusBar />
@@ -429,70 +468,134 @@ export const TrainsScreen: React.FC = () => {
           </div>
         }
       />
-      <div className="flex-1 px-4 pt-1 flex flex-col space-y-4">
-        <div className="bg-white rounded-[22px] p-4 border border-[#ECEFF4]">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11.5px] font-bold text-[#0D1120]">IRCTC Authorized Partner</span>
-            <span className="text-[10.5px] font-bold px-2.5 py-1 rounded-full bg-[#E7F6EF] text-[#14805A]">Tue, 24 Dec</span>
+      <div className="flex-1 overflow-y-auto no-scrollbar px-4 pt-1 pb-3 flex flex-col space-y-3">
+        <div className="bg-white rounded-[22px] p-4 border border-[#ECEFF4] space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-[#0D1120]">IRCTC Authorized Partner</span>
+            <button
+              type="button"
+              onClick={() => setSwapped((v) => !v)}
+              className="min-h-[44px] px-3 -my-2 rounded-full bg-[#F3F5F8] text-[11px] font-bold text-[#0D1120]"
+            >
+              ⇄ Swap
+            </button>
           </div>
           <div className="flex items-center justify-between">
-            <div><div className="text-[16px] font-extrabold text-[#0D1120]">NDLS</div><div className="text-[11px] text-[#646D80]">New Delhi</div></div>
+            <div><div className="text-[17px] font-extrabold text-[#0D1120]">{fromCode}</div><div className="text-[11px] text-[#646D80]">{fromCity}</div></div>
             <span className="text-[#646D80] font-bold">→</span>
-            <div className="text-right"><div className="text-[16px] font-extrabold text-[#0D1120]">BCT</div><div className="text-[11px] text-[#646D80]">Mumbai Central</div></div>
+            <div className="text-right"><div className="text-[17px] font-extrabold text-[#0D1120]">{toCode}</div><div className="text-[11px] text-[#646D80]">{toCity}</div></div>
+          </div>
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F0F2F6]">
+            <div className="flex gap-1.5">
+              {['24 Dec', '25 Dec', '26 Dec'].map((d) => (
+                <button
+                  key={d}
+                  type="button"
+                  onClick={() => setDate(d)}
+                  className={`min-h-[44px] px-2.5 rounded-full text-[11px] font-bold whitespace-nowrap ${
+                    date === d ? 'bg-[#0D1120] text-white' : 'bg-[#F3F5F8] text-[#525A6C]'
+                  }`}
+                >
+                  {d}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                aria-label="Remove passenger"
+                onClick={() => setPax((p) => Math.max(1, p - 1))}
+                className="w-[44px] h-[44px] rounded-full bg-[#F3F5F8] font-extrabold text-[15px]"
+              >
+                −
+              </button>
+              <span className="w-4 text-center text-[12.5px] font-extrabold tabular-nums">{pax}</span>
+              <button
+                type="button"
+                aria-label="Add passenger"
+                onClick={() => setPax((p) => Math.min(4, p + 1))}
+                className="w-[44px] h-[44px] rounded-full bg-[#F3F5F8] font-extrabold text-[15px]"
+              >
+                +
+              </button>
+            </div>
           </div>
         </div>
 
         <div className="space-y-2.5">
-          <h3 className="text-[15px] font-extrabold text-[#0D1120] px-1">Available trains</h3>
-          <div className="bg-white rounded-[22px] p-4 border-2 border-[#0D1120] space-y-3">
-            <div>
-              <div className="text-[14px] font-extrabold text-[#0D1120]">12952 · Mumbai Rajdhani</div>
-              <div className="text-[11.5px] text-[#646D80]">16:55 NDLS → 08:35 BCT (15h 40m)</div>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {(['3A', '2A', '1A'] as const).map((c) => (
+          <h3 className="text-[14px] font-extrabold text-[#0D1120] px-1">Available trains</h3>
+          {trains.map((t) => {
+            const isSel = t.num === activeTrain.num;
+            return (
+              <div
+                key={t.num}
+                className={`bg-white rounded-[22px] p-4 border-2 space-y-2.5 transition-all ${
+                  isSel ? 'border-[#0D1120] shadow-sm' : 'border-[#ECEFF4]'
+                }`}
+              >
                 <button
-                  key={c}
                   type="button"
-                  onClick={() => setCls(c)}
-                  className={`min-h-[50px] rounded-[14px] p-2 text-left transition-colors ${
-                    cls === c ? 'bg-[#0D1120] text-white' : 'bg-[#F3F5F8] text-[#0D1120]'
-                  }`}
+                  onClick={() => setSelectedTrainId(t.num)}
+                  className="w-full text-left flex items-center justify-between gap-2"
                 >
-                  <div className="text-[11px] font-bold tabular-nums">{c} · {formatINR(priceMap[c])}</div>
-                  <div className={`text-[9.5px] font-bold ${c === '1A' ? 'text-[#B45309]' : cls === c ? 'text-[#6EE7B7]' : 'text-[#14805A]'}`}>
-                    {availMap[c]}
+                  <div>
+                    <div className="text-[13.5px] font-extrabold text-[#0D1120]">{t.num} · {t.name}</div>
+                    <div className="text-[11px] text-[#646D80] tabular-nums">
+                      {t.depart} {fromCode} → {t.arrive} {toCode} ({t.dur})
+                    </div>
                   </div>
+                  <span className="text-[13.5px] font-extrabold text-[#0D1120] tabular-nums shrink-0">
+                    {formatINR(t.prices[cls])}
+                  </span>
                 </button>
-              ))}
-            </div>
-          </div>
-          <div className="bg-white rounded-[20px] p-4 border border-[#ECEFF4] flex items-center justify-between">
-            <div>
-              <div className="text-[13.5px] font-extrabold text-[#0D1120]">12954 · August Kranti Raj</div>
-              <div className="text-[11px] text-[#646D80]">17:15 NZM → 10:05 BCT</div>
-            </div>
-            <span className="text-[14px] font-extrabold text-[#0D1120] tabular-nums">₹2,390</span>
-          </div>
+                {isSel && (
+                  <div className="grid grid-cols-3 gap-2 pt-1">
+                    {(['3A', '2A', '1A'] as const).map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setCls(c)}
+                        className={`min-h-[50px] rounded-[14px] p-2 text-left transition-colors ${
+                          cls === c ? 'bg-[#0D1120] text-white' : 'bg-[#F3F5F8] text-[#0D1120]'
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold tabular-nums">{c} · {formatINR(t.prices[c])}</div>
+                        <div className={`text-[9.5px] font-bold ${c === '1A' && t.avail[c].startsWith('WL') ? 'text-[#B45309]' : cls === c ? 'text-[#6EE7B7]' : 'text-[#14805A]'}`}>
+                          {t.avail[c]}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
 
         <button
           type="button"
           onClick={() => {
             setLastTrain({
-              name: 'Mumbai Rajdhani',
-              num: '12952',
+              name: activeTrain.name,
+              num: activeTrain.num,
               cls,
-              price: priceMap[cls],
-              depart: '16:55',
-              arrive: '08:35 next day',
+              price: total,
+              depart: activeTrain.depart,
+              arrive: `${activeTrain.arrive} next day`,
+              date,
+              passengers: pax,
+              routeLabel: `${fromCode} → ${toCode}`,
             });
+            showToast(`PNR confirmed · ${activeTrain.num} ${cls} (${formatINR(total)})`);
             navigate('train-confirmed');
           }}
-          className="mt-auto mb-2 w-full min-h-[52px] rounded-full bg-[#0D1120] text-white text-[14px] font-bold"
+          className="w-full min-h-[52px] rounded-full bg-[#0D1120] text-white text-[14px] font-bold shrink-0"
         >
-          Book {cls} · {formatINR(priceMap[cls])}
+          Book {activeTrain.num} · {cls} · {pax} {pax === 1 ? 'Adult' : 'Adults'} · {formatINR(total)}
         </button>
+        <p className="text-[10.5px] text-[#646D80] text-center tabular-nums">
+          Debits from Salary ••4821 · Balance {formatINR(state.availableBalance)}
+        </p>
       </div>
       <BottomNav />
     </div>

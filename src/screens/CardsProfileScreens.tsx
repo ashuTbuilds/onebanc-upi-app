@@ -24,6 +24,7 @@ import { StatusBar } from '../components/ui/StatusBar';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
 import { BottomNav } from '../components/ui/BottomNav';
 import { Avatar, OneBancLogo, QrGraphic, formatINR } from '../components/ui/Avatar';
+import { BankLogo } from '../components/ui/BrandIcons';
 import { useApp } from '../state/AppContext';
 import { USER_PROFILE } from '../data/mockData';
 
@@ -156,7 +157,7 @@ export const CardsBalanceScreen: React.FC = () => {
             onClick={() => navigate('account-balance')}
             className="w-full min-h-[58px] px-4 flex items-center gap-3 text-left"
           >
-            <div className="w-8 h-8 rounded-lg bg-[#004C8F] text-white text-[9px] font-extrabold flex items-center justify-center">HDFC</div>
+            <BankLogo bank="hdfc" size={34} />
             <div className="flex-1">
               <div className="text-[13px] font-bold text-[#0D1120]">HDFC Savings ••9104</div>
               <div className="text-[11px] text-[#646D80]">Linked via UPI</div>
@@ -209,7 +210,7 @@ export const AccountBalanceScreen: React.FC = () => {
             onClick={checkHdfcBalance}
             className="w-full p-4 flex items-center gap-3 text-left active:bg-[#F8FAFC]"
           >
-            <div className="w-8 h-8 rounded-lg bg-[#004C8F] text-white text-[9px] font-extrabold flex items-center justify-center">HDFC</div>
+            <BankLogo bank="hdfc" size={34} />
             <div className="flex-1">
               <div className="text-[13px] font-bold text-[#0D1120]">HDFC Savings ••9104</div>
               <div className="text-[11px] text-[#646D80]">
@@ -349,13 +350,13 @@ export const StatementScreen: React.FC = () => {
 export const LinkBankScreen: React.FC = () => {
   const { navigate } = useApp();
   const [selected, setSelected] = useState('HDFC Bank');
-  const banks = [
-    { name: 'HDFC Bank', code: 'HDFC', bg: '#004C8F' },
-    { name: 'ICICI Bank', code: 'ICICI', bg: '#F37021' },
-    { name: 'SBI', code: 'SBI', bg: '#280071' },
-    { name: 'Axis Bank', code: 'AXIS', bg: '#97144D' },
-    { name: 'Kotak', code: 'KOTAK', bg: '#ED1C24' },
-    { name: 'Yes Bank', code: 'YES', bg: '#0057A0' },
+  const banks: { name: string; key: 'hdfc' | 'icici' | 'sbi' | 'axis' | 'kotak' | 'yes' }[] = [
+    { name: 'HDFC Bank', key: 'hdfc' },
+    { name: 'ICICI Bank', key: 'icici' },
+    { name: 'SBI', key: 'sbi' },
+    { name: 'Axis Bank', key: 'axis' },
+    { name: 'Kotak', key: 'kotak' },
+    { name: 'Yes Bank', key: 'yes' },
   ];
   return (
     <div className="w-full h-full bg-[#F6F7F9] flex flex-col">
@@ -368,27 +369,20 @@ export const LinkBankScreen: React.FC = () => {
               key={b.name}
               type="button"
               onClick={() => setSelected(b.name)}
-              className={`min-h-[82px] rounded-[18px] bg-white border flex flex-col items-center justify-center gap-2 p-2 ${
-                selected === b.name ? 'border-[#0D1120] ring-1 ring-[#0D1120]' : 'border-[#ECEFF4]'
+              className={`min-h-[86px] rounded-[18px] bg-white border flex flex-col items-center justify-center gap-2 p-2 transition-all ${
+                selected === b.name ? 'border-[#0D1120] ring-1 ring-[#0D1120] shadow-sm' : 'border-[#ECEFF4]'
               }`}
             >
-              <div
-                className="w-8 h-8 rounded-lg text-white text-[9px] font-extrabold flex items-center justify-center"
-                style={{ background: b.bg }}
-              >
-                {b.code}
-              </div>
+              <BankLogo bank={b.key} size={36} />
               <span className="text-[11px] font-bold text-[#0D1120]">{b.name}</span>
             </button>
           ))}
         </div>
 
         <div className="bg-white rounded-[18px] p-4 border border-[#ECEFF4] flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-[#004C8F] text-white text-[10px] font-extrabold flex items-center justify-center">
-            HDFC
-          </div>
+          <BankLogo bank={banks.find((b) => b.name === selected)?.key ?? 'hdfc'} size={38} />
           <div className="flex-1">
-            <div className="text-[13px] font-bold text-[#0D1120]">HDFC Savings ••9104</div>
+            <div className="text-[13px] font-bold text-[#0D1120]">{selected} Savings ••9104</div>
             <div className="text-[11px] text-[#646D80]">IFSC {USER_PROFILE.linkedIfsc} · Gurugram</div>
           </div>
           <CheckCircle2 className="w-5 h-5 text-[#14805A]" />
@@ -399,7 +393,7 @@ export const LinkBankScreen: React.FC = () => {
           onClick={() => navigate('bank-linked')}
           className="mt-auto mb-2 w-full min-h-[52px] rounded-full bg-[#0D1120] text-white text-[14px] font-bold"
         >
-          Link HDFC ••9104 to UPI
+          Link {selected} ••9104 to UPI
         </button>
       </div>
       <BottomNav />
