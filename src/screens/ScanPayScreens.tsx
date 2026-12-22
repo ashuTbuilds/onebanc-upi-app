@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Flashlight,
@@ -14,6 +14,8 @@ import {
   HelpCircle,
   Delete,
   Check,
+  Camera,
+  RefreshCw,
 } from 'lucide-react';
 import { StatusBar } from '../components/ui/StatusBar';
 import { ScreenHeader } from '../components/ui/ScreenHeader';
@@ -21,12 +23,217 @@ import { BottomNav } from '../components/ui/BottomNav';
 import { QrGraphic, formatINR } from '../components/ui/Avatar';
 import { useApp } from '../state/AppContext';
 
+type ParsedQr = {
+  name: string;
+  upiId: string;
+  initials: string;
+  amount?: number;
+};
+
+function makeInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  return name.replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase() || 'QR';
+}
+
+function parseAnyQr(raw: string): ParsedQr {
+  const cleaned = raw.trim();
+  if (/^upi:\/\/pay/i.test(cleaned)) {
+    try {
+      const url = new URL(cleaned);
+      const pa = url.searchParams.get('pa') || 'merchant@upi';
+      const pn = decodeURIComponent(url.searchParams.get('pn') || pa.split('@')[0] || 'UPI Merchant');
+      const amRaw = Number(url.searchParams.get('am'));
+      return {
+        name: pn.slice(0, 32),
+        upiId: pa,
+        initials: makeInitials(pn),
+        amount: Number.isFinite(amRaw) && amRaw > 0 ? Math.round(amRaw) : undefined,
+      };
+    } catch {
+      // fall through
+    }
+  }
+  if (/^https?:\/\//i.test(cleaned)) {
+    try {
+      const host = new URL(cleaned).hostname.replace(/^www\./, '');
+      const label = host.split('.')[0] || 'Merchant';
+      const title = label.charAt(0).toUpperCase() + label.slice(1);
+      return {
+        name: `${title} (QR Pay)`,
+        upiId: `${label.toLowerCase().replace(/[^a-z0-9]/g, '')}@onebanc`,
+        initials: makeInitials(title),
+      };
+    } catch {
+      // fall through
+    }
+  }
+  const short = cleaned.replace(/[\r\n]+/g, ' ').slice(0, 24) || 'Scanned Merchant';
+  const handle = short.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14) || 'merchant';
+  return {
+    name: short,
+    upiId: `${handle}@okaxis`,
+    initials: makeInitials(short),
+  };
+}
+
 export const ScanQrScreen: React.FC = () => {
-  const { navigate, goBack } = useApp();
+  const { state, navigate, goBack, setScannedMerchant, setLastPayAmount, showToast } = useApp();
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const detectedRef = useRef(false);
+
   const [torch, setTorch] = useState(false);
+  const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+  const [camStatus, setCamStatus] = useState<'starting' | 'live' | 'denied' | 'unsupported'>('starting');
+  const [detected, setDetected] = useState<ParsedQr | null>(null);
+
+  const completeScan = (parsed: ParsedQr, fromLive: boolean) => {
+    if (detectedRef.current) return;
+    detectedRef.current = true;
+    setDetected(parsed);
+    setScannedMerchant({ name: parsed.name, upiId: parsed.upiId, initials: parsed.initials });
+    if (parsed.amount) setLastPayAmount(parsed.amount);
+    try {
+      navigator.vibrate?.(45);
+    } catch {
+      // ignore
+    }
+    showToast(fromLive ? `QR detected: ${parsed.name}` : `Ready to pay ${parsed.name}`);
+    window.setTimeout(() => navigate('pay-amount'), 480);
+  };
+
+  useEffect(() => {
+    let active = true;
+    let scanTimer: number | null = null;
+    detectedRef.current = false;
+
+    const stopStream = () => {
+      if (scanTimer) window.clearInterval(scanTimer);
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+    };
+
+    const startCamera = async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        if (active) setCamStatus('unsupported');
+        return;
+      }
+      try {
+        stopStream();
+        if (active) setCamStatus('starting');
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: facing } },
+          audio: false,
+        });
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => {});
+        }
+        setCamStatus('live');
+
+        // Real QR scanning via BarcodeDetector when supported (Chrome/Edge/Android)
+        const Detector = (window as unknown as {
+          BarcodeDetector?: new (opts: { formats: string[] }) => {
+            detect: (el: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
+          };
+        }).BarcodeDetector;
+        if (Detector && videoRef.current) {
+          const detector = new Detector({ formats: ['qr_code'] });
+          scanTimer = window.setInterval(async () => {
+            if (!active || detectedRef.current || !videoRef.current) return;
+            if (videoRef.current.readyState < 2) return;
+            try {
+              const codes = await detector.detect(videoRef.current);
+              const raw = codes?.[0]?.rawValue;
+              if (raw) {
+                completeScan(parseAnyQr(raw), true);
+              }
+            } catch {
+              // ignore individual frame errors
+            }
+          }, 260);
+        }
+      } catch {
+        if (active) setCamStatus('denied');
+      }
+    };
+
+    startCamera();
+    return () => {
+      active = false;
+      stopStream();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facing]);
+
+  const toggleTorch = async () => {
+    const next = !torch;
+    setTorch(next);
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    if (track && 'applyConstraints' in track) {
+      try {
+        await track.applyConstraints({
+          advanced: [{ torch: next } as MediaTrackConstraintSet],
+        });
+      } catch {
+        // fallback visual only
+      }
+    }
+  };
+
+  const handleManualScan = () => {
+    if (camStatus === 'live') {
+      completeScan(
+        {
+          name: 'Scanned Merchant · Live',
+          upiId: 'merchant.live@onebanc',
+          initials: 'QR',
+        },
+        true
+      );
+    } else {
+      completeScan(
+        {
+          name: 'Chaayos - CyberHub Gurugram',
+          upiId: 'chaayos.cyberhub@okaxis',
+          initials: 'CH',
+        },
+        false
+      );
+    }
+  };
 
   return (
     <div className="w-full h-full bg-[#090D1C] text-white flex flex-col relative overflow-hidden">
+      {/* Live Camera Feed Full-Bleed Background */}
+      <video
+        ref={videoRef}
+        playsInline
+        muted
+        autoPlay
+        className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-300 ${
+          camStatus === 'live' ? 'opacity-100' : 'opacity-0 pointer-events-none'
+        }`}
+      />
+      {/* Subtle dark gradient scrim for crisp text readability over live video */}
+      <div
+        className="absolute inset-0 pointer-events-none"
+        style={{
+          background:
+            camStatus === 'live'
+              ? 'linear-gradient(180deg, rgba(9,13,28,0.72) 0%, rgba(9,13,28,0.22) 32%, rgba(9,13,28,0.22) 68%, rgba(9,13,28,0.88) 100%)'
+              : 'transparent',
+        }}
+      />
+
       <StatusBar tone="light" />
       <ScreenHeader
         title="Scan any UPI QR"
@@ -34,66 +241,113 @@ export const ScanQrScreen: React.FC = () => {
         tone="dark"
         onBack={goBack}
         right={
-          <button
-            type="button"
-            onClick={() => setTorch((t) => !t)}
-            aria-label="Toggle flashlight"
-            className={`w-[44px] h-[44px] rounded-full flex items-center justify-center border transition-colors ${
-              torch ? 'bg-amber-400 text-[#0D1120] border-amber-300' : 'bg-white/10 text-white border-white/15'
-            }`}
-          >
-            <Flashlight className="w-[18px] h-[18px]" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {camStatus === 'live' && (
+              <button
+                type="button"
+                onClick={() => setFacing((f) => (f === 'environment' ? 'user' : 'environment'))}
+                aria-label="Switch camera"
+                className="w-[44px] h-[44px] rounded-full flex items-center justify-center border bg-black/35 text-white border-white/20 backdrop-blur-md"
+              >
+                <RefreshCw className="w-[17px] h-[17px]" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={toggleTorch}
+              aria-label="Toggle flashlight"
+              className={`w-[44px] h-[44px] rounded-full flex items-center justify-center border transition-colors backdrop-blur-md ${
+                torch ? 'bg-amber-400 text-[#0D1120] border-amber-300' : 'bg-black/35 text-white border-white/20'
+              }`}
+            >
+              <Flashlight className="w-[18px] h-[18px]" />
+            </button>
+          </div>
         }
       />
 
-      <div className="flex-1 flex flex-col items-center justify-center px-6">
+      <div className="flex-1 flex flex-col items-center justify-center px-6 relative z-10">
         <button
           type="button"
-          onClick={() => navigate('pay-amount')}
-          className="relative w-[240px] h-[240px] rounded-[30px] bg-white/5 border border-white/10 p-5 flex items-center justify-center shadow-2xl group active:scale-[0.98] transition-transform"
+          onClick={handleManualScan}
+          aria-label="Scan QR and pay"
+          className={`relative w-[248px] h-[248px] rounded-[30px] border p-5 flex items-center justify-center shadow-2xl active:scale-[0.98] transition-all ${
+            detected
+              ? 'bg-[#14805A]/25 border-[#6EE7B7]'
+              : camStatus === 'live'
+              ? 'bg-transparent border-white/30'
+              : 'bg-white/5 border-white/10'
+          }`}
         >
           {/* Corner brackets */}
-          <span className="absolute top-3 left-3 w-7 h-7 border-t-[3px] border-l-[3px] border-[#6EE7B7] rounded-tl-xl" />
-          <span className="absolute top-3 right-3 w-7 h-7 border-t-[3px] border-r-[3px] border-[#6EE7B7] rounded-tr-xl" />
-          <span className="absolute bottom-3 left-3 w-7 h-7 border-b-[3px] border-l-[3px] border-[#6EE7B7] rounded-bl-xl" />
-          <span className="absolute bottom-3 right-3 w-7 h-7 border-b-[3px] border-r-[3px] border-[#6EE7B7] rounded-br-xl" />
+          <span className="absolute top-3 left-3 w-8 h-8 border-t-[3.5px] border-l-[3.5px] border-[#6EE7B7] rounded-tl-xl" />
+          <span className="absolute top-3 right-3 w-8 h-8 border-t-[3.5px] border-r-[3.5px] border-[#6EE7B7] rounded-tr-xl" />
+          <span className="absolute bottom-3 left-3 w-8 h-8 border-b-[3.5px] border-l-[3.5px] border-[#6EE7B7] rounded-bl-xl" />
+          <span className="absolute bottom-3 right-3 w-8 h-8 border-b-[3.5px] border-r-[3.5px] border-[#6EE7B7] rounded-br-xl" />
 
-          {/* Tilted Chaayos QR card matching Figma exactly */}
-          <div className="w-[172px] bg-white rounded-[18px] p-3 flex flex-col items-center shadow-xl -rotate-2">
-            <div className="w-full flex items-center justify-between text-[8px] font-extrabold tracking-wider text-[#525A6C] mb-1">
-              <span>CHAAYOS</span>
-              <span>UPI · BHIM</span>
+          {detected ? (
+            <motion.div
+              initial={{ scale: 0.85, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-[#0D1120]/90 backdrop-blur-md rounded-[22px] px-5 py-4 text-center border border-[#6EE7B7]/60"
+            >
+              <CheckCircle2 className="w-9 h-9 text-[#6EE7B7] mx-auto mb-1.5" />
+              <div className="text-[13px] font-extrabold text-white truncate max-w-[170px]">{detected.name}</div>
+              <div className="text-[10.5px] text-white/65 truncate max-w-[170px]">{detected.upiId}</div>
+            </motion.div>
+          ) : camStatus !== 'live' ? (
+            /* Demo QR fallback when camera permission is denied / unavailable */
+            <div className="w-[172px] bg-white rounded-[18px] p-3 flex flex-col items-center shadow-xl -rotate-2">
+              <div className="w-full flex items-center justify-between text-[8px] font-extrabold tracking-wider text-[#525A6C] mb-1">
+                <span>CHAAYOS</span>
+                <span>UPI · BHIM</span>
+              </div>
+              <QrGraphic size={126} />
+              <span className="text-[7.5px] font-medium text-[#646D80] mt-1">chaayos.cyberhub@okaxis</span>
             </div>
-            <QrGraphic size={126} />
-            <span className="text-[7.5px] font-medium text-[#646D80] mt-1">chaayos.cyberhub@okaxis</span>
-          </div>
+          ) : null}
 
           {/* Animated laser scan bar */}
-          <motion.div
-            animate={{ y: [-62, 62, -62] }}
-            transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
-            className="absolute left-5 right-5 h-[2.5px] rounded-full bg-[#6EE7B7] shadow-[0_0_22px_6px_rgba(110,231,183,0.45)] pointer-events-none"
-          />
+          {!detected && (
+            <motion.div
+              animate={{ y: [-74, 74, -74] }}
+              transition={{ duration: 2.3, repeat: Infinity, ease: 'easeInOut' }}
+              className="absolute left-5 right-5 h-[2.5px] rounded-full bg-[#6EE7B7] shadow-[0_0_22px_6px_rgba(110,231,183,0.5)] pointer-events-none"
+            />
+          )}
         </button>
 
-        <p className="text-[12px] text-white/75 mt-5 flex items-center gap-2 font-medium">
-          <span className="w-2 h-2 rounded-full bg-[#34D399] animate-pulse" />
-          Scanning UPI QR · Tap frame to pay
+        <p className="text-[12px] text-white/90 mt-4 flex items-center gap-2 font-semibold drop-shadow">
+          <span className={`w-2 h-2 rounded-full ${camStatus === 'live' ? 'bg-[#34D399]' : 'bg-amber-300'} animate-pulse`} />
+          {detected
+            ? 'Opening payment...'
+            : camStatus === 'live'
+            ? 'Camera live · Point at any QR or tap to pay'
+            : camStatus === 'starting'
+            ? 'Opening camera...'
+            : 'Camera off · Tap QR frame to pay demo merchant'}
         </p>
 
-        <div className="flex items-center gap-3 mt-5">
+        {/* Shutter CTA for instant real-feel capture */}
+        <div className="flex items-center gap-3 mt-4">
           <button
             type="button"
             onClick={() => navigate('scan-upload')}
-            className="min-h-[44px] px-4 rounded-full bg-white/10 border border-white/15 text-[12.5px] font-semibold flex items-center gap-2 hover:bg-white/15"
+            className="min-h-[44px] px-4 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[12.5px] font-semibold flex items-center gap-2 hover:bg-black/60"
           >
             <Upload className="w-4 h-4" /> Upload QR
           </button>
           <button
             type="button"
+            onClick={handleManualScan}
+            className="min-h-[44px] px-4 rounded-full bg-[#6EE7B7] text-[#0D1120] text-[12.5px] font-extrabold flex items-center gap-2 shadow-lg"
+          >
+            <Camera className="w-4 h-4" /> Scan & Pay
+          </button>
+          <button
+            type="button"
             onClick={() => navigate('my-upi-qr')}
-            className="min-h-[44px] px-4 rounded-full bg-white/10 border border-white/15 text-[12.5px] font-semibold flex items-center gap-2 hover:bg-white/15"
+            className="min-h-[44px] px-3.5 rounded-full bg-black/45 backdrop-blur-md border border-white/20 text-[12.5px] font-semibold flex items-center gap-1.5 hover:bg-black/60"
           >
             <QrCode className="w-4 h-4" /> My QR
           </button>
@@ -101,20 +355,27 @@ export const ScanQrScreen: React.FC = () => {
       </div>
 
       {/* Last scanned merchant bar */}
-      <div className="px-4 pb-2">
+      <div className="px-4 pb-2 relative z-10">
         <button
           type="button"
-          onClick={() => navigate('pay-amount')}
-          className="w-full min-h-[60px] rounded-[18px] bg-white/10 border border-white/12 px-3.5 flex items-center gap-3 text-left"
+          onClick={() => {
+            setScannedMerchant({
+              name: state.lastScannedMerchant.name,
+              upiId: state.lastScannedMerchant.upiId,
+              initials: state.lastScannedMerchant.initials,
+            });
+            navigate('pay-amount');
+          }}
+          className="w-full min-h-[60px] rounded-[18px] bg-black/45 backdrop-blur-md border border-white/15 px-3.5 flex items-center gap-3 text-left"
         >
           <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center text-[12px] font-extrabold">
-            CH
+            {state.lastScannedMerchant.initials}
           </div>
           <div className="flex-1 min-w-0">
-            <div className="text-[13px] font-bold text-white truncate">Chaayos - CyberHub Gurugram</div>
-            <div className="text-[11px] text-white/60">Last scanned · 2:14 PM</div>
+            <div className="text-[13px] font-bold text-white truncate">{state.lastScannedMerchant.name}</div>
+            <div className="text-[11px] text-white/65 truncate">{state.lastScannedMerchant.upiId}</div>
           </div>
-          <ChevronRight className="w-4 h-4 text-white/60" />
+          <ChevronRight className="w-4 h-4 text-white/60 shrink-0" />
         </button>
       </div>
 
@@ -124,7 +385,43 @@ export const ScanQrScreen: React.FC = () => {
 };
 
 export const ScanUploadScreen: React.FC = () => {
-  const { navigate } = useApp();
+  const { navigate, setScannedMerchant, setLastPayAmount, showToast } = useApp();
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [previewName, setPreviewName] = useState<string | null>(null);
+
+  const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPreviewName(file.name);
+
+    try {
+      const Detector = (window as unknown as {
+        BarcodeDetector?: new (opts: { formats: string[] }) => {
+          detect: (el: ImageBitmap) => Promise<Array<{ rawValue?: string }>>;
+        };
+      }).BarcodeDetector;
+      if (Detector && 'createImageBitmap' in window) {
+        const bitmap = await createImageBitmap(file);
+        const detector = new Detector({ formats: ['qr_code'] });
+        const codes = await detector.detect(bitmap);
+        if (codes?.[0]?.rawValue) {
+          const parsed = parseAnyQr(codes[0].rawValue);
+          setScannedMerchant({ name: parsed.name, upiId: parsed.upiId, initials: parsed.initials });
+          if (parsed.amount) setLastPayAmount(parsed.amount);
+          showToast(`QR read: ${parsed.name}`);
+          navigate('pay-amount');
+          return;
+        }
+      }
+    } catch {
+      // fall through gracefully
+    }
+    const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 24) || 'Uploaded QR';
+    setScannedMerchant({ name: cleanName, upiId: 'qr.upload@onebanc', initials: makeInitials(cleanName) });
+    showToast(`Image selected: ${cleanName}`);
+    navigate('pay-amount');
+  };
+
   return (
     <div className="w-full h-full bg-[#F6F7F9] flex flex-col">
       <StatusBar />
@@ -137,11 +434,31 @@ export const ScanUploadScreen: React.FC = () => {
           Choose a QR image
         </h2>
         <p className="text-[13px] text-[#646D80] mt-1.5 leading-relaxed">
-          Photo access is not available in the demo. Use the sample QR to continue through Scan & Pay.
+          Pick any QR photo from your gallery to scan & pay instantly — or use the sample Chaayos QR.
         </p>
 
-        <div className="bg-white rounded-[22px] p-5 border border-[#ECEFF4] shadow-xs mt-5">
-          <div className="text-[28px] font-extrabold text-[#0D1120]">Sample QR</div>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="image/*"
+          onChange={onPickFile}
+          className="hidden"
+        />
+
+        <button
+          type="button"
+          onClick={() => fileRef.current?.click()}
+          className="w-full mt-5 min-h-[112px] rounded-[22px] border-2 border-dashed border-[#CBD5E1] bg-white p-5 flex flex-col items-center justify-center gap-2 text-center hover:border-[#0D1120] transition-colors"
+        >
+          <Upload className="w-6 h-6 text-[#0D1120]" />
+          <div className="text-[13.5px] font-bold text-[#0D1120]">
+            {previewName ? `Selected: ${previewName}` : 'Tap to choose QR from Gallery'}
+          </div>
+          <div className="text-[11px] text-[#646D80]">PNG, JPG or screenshot supported</div>
+        </button>
+
+        <div className="bg-white rounded-[22px] p-5 border border-[#ECEFF4] shadow-xs mt-4">
+          <div className="text-[20px] font-extrabold text-[#0D1120]">Sample QR</div>
           <div className="flex items-center justify-between pt-3 mt-3 border-t border-[#F0F2F6] text-[13px]">
             <span className="text-[#646D80] font-medium">Merchant</span>
             <span className="font-bold text-[#0D1120]">Chaayos · CyberHub</span>
@@ -150,7 +467,14 @@ export const ScanUploadScreen: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => navigate('pay-amount')}
+          onClick={() => {
+            setScannedMerchant({
+              name: 'Chaayos - CyberHub Gurugram',
+              upiId: 'chaayos.cyberhub@okaxis',
+              initials: 'CH',
+            });
+            navigate('pay-amount');
+          }}
           className="mt-auto mb-2 w-full min-h-[52px] rounded-full bg-[#0D1120] text-white text-[14px] font-bold"
         >
           Scan sample QR
@@ -195,10 +519,12 @@ export const PayAmountScreen: React.FC = () => {
 
       <div className="flex-1 flex flex-col items-center px-5 pt-4">
         <div className="bg-white border border-[#E5E9F0] rounded-full px-3.5 py-2 flex items-center gap-2 shadow-xs">
-          <div className="w-6 h-6 rounded-full bg-[#0D1120] text-white text-[9.5px] font-extrabold flex items-center justify-center">
-            CH
+          <div className="w-6 h-6 rounded-full bg-[#0D1120] text-white text-[9.5px] font-extrabold flex items-center justify-center shrink-0">
+            {state.lastScannedMerchant.initials}
           </div>
-          <span className="text-[12px] font-bold text-[#0D1120]">Chaayos - CyberHub Gurugram</span>
+          <span className="text-[12px] font-bold text-[#0D1120] truncate max-w-[230px]">
+            {state.lastScannedMerchant.name}
+          </span>
         </div>
 
         <div className="text-[44px] font-extrabold tracking-tight text-[#0D1120] mt-5 tabular-nums">
@@ -258,12 +584,12 @@ export const PayConfirmScreen: React.FC = () => {
       <div className="flex-1 px-5 pt-6 flex flex-col">
         <div className="bg-white rounded-[26px] p-6 border border-[#ECEFF4] shadow-xs text-center">
           <div className="w-12 h-12 rounded-2xl bg-[#0D1120] text-white text-[15px] font-extrabold flex items-center justify-center mx-auto mb-3">
-            CH
+            {state.lastScannedMerchant.initials}
           </div>
           <h2 className="text-[17px] font-extrabold text-[#0D1120]">
-            Chaayos - CyberHub Gurugram
+            {state.lastScannedMerchant.name}
           </h2>
-          <p className="text-[12px] text-[#646D80] mt-0.5">chaayos.cyberhub@okaxis</p>
+          <p className="text-[12px] text-[#646D80] mt-0.5">{state.lastScannedMerchant.upiId}</p>
           <div className="text-[38px] font-extrabold text-[#0D1120] tabular-nums mt-4">
             {formatINR(state.lastPayAmount)}
           </div>
@@ -328,7 +654,9 @@ export const PayPinScreen: React.FC<{ nextRoute?: 'pay-receipt' | 'send-money-re
       <ScreenHeader title="UPI PIN" />
       <div className="bg-white border-y border-[#E6EAF0] px-5 py-3 flex items-center justify-between">
         <div>
-          <div className="text-[12.5px] font-bold text-[#0D1120]">Paying {label}</div>
+          <div className="text-[12.5px] font-bold text-[#0D1120]">
+            Paying {nextRoute === 'pay-receipt' ? state.lastScannedMerchant.name : label}
+          </div>
           <div className="text-[11px] text-[#646D80]">Salary ••4821 · {formatINR(state.availableBalance)}.00</div>
         </div>
         <span className="text-[16px] font-extrabold text-[#0D1120] tabular-nums">{formatINR(amt)}</span>
@@ -404,8 +732,8 @@ export const PayReceiptScreen: React.FC = () => {
           <div className="text-[38px] font-extrabold text-[#0D1120] tabular-nums mt-1">
             {formatINR(state.lastPayAmount)}
           </div>
-          <div className="text-[14px] font-bold text-[#0D1120] mt-1">Chaayos - CyberHub Gurugram</div>
-          <div className="text-[11.5px] text-[#646D80] mt-0.5">Today, 2:14 PM · Salary ••4821</div>
+          <div className="text-[14px] font-bold text-[#0D1120] mt-1">{state.lastScannedMerchant.name}</div>
+          <div className="text-[11.5px] text-[#646D80] mt-0.5">Just now · Salary ••4821</div>
 
           {/* Ticket cutout perforated divider matching Figma Payment Success */}
           <div className="relative -mx-6 my-5 flex items-center">
@@ -420,7 +748,7 @@ export const PayReceiptScreen: React.FC = () => {
             </div>
             <div className="flex justify-between">
               <span className="text-[#646D80]">Paid to</span>
-              <span className="font-bold text-[#0D1120]">chaayos.cyberhub@okaxis</span>
+              <span className="font-bold text-[#0D1120]">{state.lastScannedMerchant.upiId}</span>
             </div>
           </div>
         </div>

@@ -57,6 +57,7 @@ interface AppState {
   lastFlight: { code: string; depart: string; arrive: string; price: number };
   lastTrain: { name: string; num: string; cls: string; price: number; depart: string; arrive: string };
   lastPayAmount: number;
+  lastScannedMerchant: { name: string; upiId: string; initials: string };
   lastGoalCreated: { name: string; target: number; date: string };
   lastMfOrder: { name: string; amount: number; mode: 'sip' | 'onetime' };
   lastFdOrder: { amount: number; tenure: number; rate: string; maturity: number };
@@ -109,6 +110,11 @@ const DEFAULT_STATE: AppState = {
   lastFlight: { code: 'IndiGo 6E-214', depart: '07:15', arrive: '09:25', price: 4850 },
   lastTrain: { name: 'Mumbai Rajdhani', num: '12952', cls: '3A', price: 2480, depart: '16:55', arrive: '08:35 next day' },
   lastPayAmount: 1200,
+  lastScannedMerchant: {
+    name: 'Chaayos - CyberHub Gurugram',
+    upiId: 'chaayos.cyberhub@okaxis',
+    initials: 'CH',
+  },
   lastGoalCreated: { name: 'Kashmir Spring Trip', target: 40000, date: 'March 2027' },
   lastMfOrder: { name: 'Parag Parikh Flexi Cap', amount: 2500, mode: 'sip' },
   lastFdOrder: { amount: 25000, tenure: 24, rate: '7.8%', maturity: 29177 },
@@ -186,6 +192,7 @@ interface AppContextValue {
   setLastFlight: (f: { code: string; depart: string; arrive: string; price: number }) => void;
   setLastTrain: (t: { name: string; num: string; cls: string; price: number; depart: string; arrive: string }) => void;
   setLastPayAmount: (amt: number) => void;
+  setScannedMerchant: (m: { name: string; upiId: string; initials: string }) => void;
   createGoal: (name: string, target: number, date: string) => void;
   updateGoaSip: (sip: number) => void;
   setLastMfOrder: (o: { name: string; amount: number; mode: 'sip' | 'onetime' }) => void;
@@ -212,11 +219,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   });
 
   const [viewMode, setViewMode] = useState<ViewMode>('prototype');
+  const isReload = (() => {
+    try {
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      return nav?.type === 'reload';
+    } catch {
+      return false;
+    }
+  })();
+
   const [timeMode, setTimeModeRaw] = useState<TimeMode>(() => {
+    if (isReload) return '9am';
     const initial = window.location.hash.replace(/^#\/?/, '') as RouteId;
     return timeModeForRoute(initial) ?? '9am';
   });
   const [history, setHistory] = useState<RouteId[]>(() => {
+    if (isReload) return ['onboarding-splash'];
     const initial = window.location.hash.replace(/^#\/?/, '') as RouteId;
     return [initial || 'onboarding-splash'];
   });
@@ -463,31 +481,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       },
       setMetroQty: (q: number) => setState((s) => ({ ...s, metroQty: Math.max(1, Math.min(6, q)) })),
       completeChaayosPayment: (amt: number) =>
-        setState((s) => ({
-          ...s,
-          availableBalance: Math.max(0, s.availableBalance - amt),
-          lastPayAmount: amt,
-          transactions: [
-            {
-              id: `tx-ch-${Date.now()}`,
-              merchant: 'Chaayos - CyberHub Gurugram',
-              subtitle: `Just now · UTR 4356${Math.floor(10000000 + Math.random() * 89999999)}`,
-              time: 'Just now',
-              dateGroup: 'TODAY',
-              amount: amt,
-              type: 'debit',
-              utr: '435619820411',
-              category: 'Food & Dining',
-              iconBg: '#14805A',
-              iconColor: '#FFFFFF',
-              iconText: 'CH',
-              upiTo: 'chaayos.cyberhub@okaxis',
-              note: 'Scan & Pay UPI',
-              detailRoute: 'tx-detail-chaayos',
-            },
-            ...s.transactions,
-          ],
-        })),
+        setState((s) => {
+          const utr = `4356${Math.floor(10000000 + Math.random() * 89999999)}`;
+          const merchant = s.lastScannedMerchant;
+          return {
+            ...s,
+            availableBalance: Math.max(0, s.availableBalance - amt),
+            lastPayAmount: amt,
+            transactions: [
+              {
+                id: `tx-qr-${Date.now()}`,
+                merchant: merchant.name,
+                subtitle: `Just now · UTR ${utr}`,
+                time: 'Just now',
+                dateGroup: 'TODAY',
+                amount: amt,
+                type: 'debit',
+                utr,
+                category: 'UPI Scan & Pay',
+                iconBg: '#14805A',
+                iconColor: '#FFFFFF',
+                iconText: merchant.initials,
+                upiTo: merchant.upiId,
+                note: 'Scan & Pay UPI',
+                detailRoute: 'tx-detail-chaayos',
+              },
+              ...s.transactions,
+            ],
+          };
+        }),
       retryZomatoPayment: () =>
         setState((s) => ({
           ...s,
@@ -581,6 +603,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ],
         })),
       setLastPayAmount: (amt: number) => setState((s) => ({ ...s, lastPayAmount: amt })),
+      setScannedMerchant: (m: { name: string; upiId: string; initials: string }) =>
+        setState((s) => ({ ...s, lastScannedMerchant: m })),
       createGoal: (name: string, target: number, date: string) =>
         setState((s) => ({
           ...s,

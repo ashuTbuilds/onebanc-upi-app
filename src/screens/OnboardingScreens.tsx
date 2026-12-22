@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   ScanFace,
@@ -26,18 +27,45 @@ export const OnboardingSplash: React.FC = () => {
     >
       <StatusBar />
       <div className="flex-1 px-6 flex flex-col items-center justify-center text-center">
-        <div className="w-[96px] h-[96px] rounded-[28px] bg-white shadow-[0_14px_30px_-10px_rgba(13,17,32,0.14)] flex items-center justify-center mb-5 border border-white p-2 overflow-hidden">
+        <motion.div
+          initial={{ opacity: 0, scale: 0.78, y: 14 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+          className="w-[96px] h-[96px] rounded-[28px] bg-white shadow-[0_14px_30px_-10px_rgba(13,17,32,0.14)] flex items-center justify-center mb-5 border border-white p-2 overflow-hidden"
+        >
           <OneBancLogo size={78} showText />
-        </div>
-        <span className="text-[11px] font-bold px-3.5 py-1 rounded-full bg-white/90 border border-[#EDE2D4] text-[#9A5B22] mb-3">
+        </motion.div>
+        <motion.span
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.12 }}
+          className="text-[11px] font-bold px-3.5 py-1 rounded-full bg-white/90 border border-[#EDE2D4] text-[#9A5B22] mb-3"
+        >
           #DemandMore
-        </span>
-        <h1 className="text-[36px] font-extrabold tracking-tight text-[#0D1120]">OneBanc</h1>
-        <p className="text-[13.5px] text-[#5F687B] mt-2 max-w-[260px] leading-relaxed">
+        </motion.span>
+        <motion.h1
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.18 }}
+          className="text-[36px] font-extrabold tracking-tight text-[#0D1120]"
+        >
+          OneBanc
+        </motion.h1>
+        <motion.p
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.24 }}
+          className="text-[13.5px] text-[#5F687B] mt-2 max-w-[260px] leading-relaxed"
+        >
           Your salary companion for every rupee — morning to evening.
-        </p>
+        </motion.p>
 
-        <div className="mt-6 bg-white/90 border border-[#ECEAE6] rounded-full px-4 py-2.5 flex items-center gap-3 text-[11px] font-bold text-[#0D1120] shadow-xs">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.32 }}
+          className="mt-6 bg-white/90 border border-[#ECEAE6] rounded-full px-4 py-2.5 flex items-center gap-3 text-[11px] font-bold text-[#0D1120] shadow-xs"
+        >
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#F97316]" /> 9 AM Plan
           </span>
@@ -47,10 +75,10 @@ export const OnboardingSplash: React.FC = () => {
           <span className="flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-[#C2410C]" /> 5 PM Sunset
           </span>
-        </div>
+        </motion.div>
       </div>
 
-      <div className="px-6 pb-8 space-y-3">
+      <div className="px-6 pb-8 space-y-2.5">
         <button
           type="button"
           onClick={() => navigate('onboarding-rhythm')}
@@ -58,7 +86,15 @@ export const OnboardingSplash: React.FC = () => {
         >
           Get started <ArrowRight className="w-4 h-4" />
         </button>
-        <p className="text-[11px] text-[#646D80] text-center flex items-center justify-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => navigate('signin-faceid')}
+          className="w-full min-h-[44px] rounded-full bg-white/80 border border-[#E6E0D8] text-[#0D1120] text-[13px] font-bold flex items-center justify-center gap-2 active:scale-[0.98]"
+        >
+          <ScanFace className="w-4 h-4 text-[#14805A]" />
+          Sign in with Face ID
+        </button>
+        <p className="text-[11px] text-[#646D80] text-center flex items-center justify-center gap-1.5 pt-1">
           <ShieldCheck className="w-3.5 h-3.5 text-[#14805A]" />
           Gurugram · Salaried Neo-Bank · NPCI UPI
         </p>
