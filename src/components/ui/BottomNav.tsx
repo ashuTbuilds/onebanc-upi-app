@@ -81,7 +81,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           type="button"
           onClick={() => handleTab(item)}
           aria-current="page"
-          className={`min-h-[44px] h-[44px] px-3 rounded-full inline-flex items-center justify-center gap-1.5 text-[11.5px] font-bold transition-all active:scale-95 whitespace-nowrap ${activeBg}`}
+          className={`min-h-[44px] h-[46px] px-3.5 rounded-full inline-flex items-center justify-center gap-1.5 text-[11.5px] font-bold transition-all active:scale-95 whitespace-nowrap ${activeBg}`}
         >
           {item.icon}
           <span>{item.label}</span>
@@ -95,7 +95,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         type="button"
         onClick={() => handleTab(item)}
         aria-label={item.label}
-        className={`w-[44px] h-[44px] shrink-0 rounded-full inline-flex items-center justify-center transition-colors active:scale-95 ${inactiveColor}`}
+        className={`w-[46px] h-[46px] shrink-0 rounded-full inline-flex items-center justify-center transition-colors active:scale-95 ${inactiveColor}`}
       >
         {item.icon}
       </button>
@@ -108,9 +108,9 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       className="w-full px-3.5 pb-2.5 pt-1.5 shrink-0 relative z-30 pointer-events-none"
     >
       <div
-        className={`pointer-events-auto h-[62px] rounded-full px-2 grid grid-cols-[1fr_auto_1fr] items-center backdrop-blur-xl ${pillClass}`}
+        className={`pointer-events-auto h-[62px] rounded-full px-[7px] grid grid-cols-[1fr_auto_1fr] items-center backdrop-blur-xl ${pillClass}`}
       >
-        <div className="flex items-center justify-evenly gap-0.5 pr-1 min-w-0">
+        <div className="flex items-center justify-between pr-2 min-w-0">
           {renderItem(items[0])}
           {renderItem(items[1])}
         </div>
@@ -120,7 +120,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           onClick={() => (onNavigate ? onNavigate('scan-qr') : navigate('scan-qr'))}
           aria-label="Scan and pay QR"
           aria-current={active === 'scan' ? 'page' : undefined}
-          className={`w-[50px] h-[50px] rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 ${
+          className={`w-[48px] h-[48px] rounded-full flex items-center justify-center shrink-0 transition-transform active:scale-95 ${
             isDark
               ? 'bg-white text-[#0D1120] shadow-lg'
               : 'bg-[#0D1120] text-white shadow-[0_8px_18px_-4px_rgba(13,17,32,0.45)]'
@@ -129,7 +129,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <QrCode className="w-[22px] h-[22px]" strokeWidth={2.2} />
         </button>
 
-        <div className="flex items-center justify-evenly gap-0.5 pl-1 min-w-0">
+        <div className="flex items-center justify-between pl-2 min-w-0">
           {renderItem(items[2])}
           {renderItem(items[3])}
         </div>
