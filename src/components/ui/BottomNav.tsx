@@ -95,7 +95,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
         type="button"
         onClick={() => handleTab(item)}
         aria-label={item.label}
-        className={`w-[46px] h-[46px] shrink-0 rounded-full inline-flex items-center justify-center transition-colors active:scale-95 ${inactiveColor}`}
+        className={`flex-1 max-w-[68px] h-[46px] shrink-0 rounded-full inline-flex items-center justify-center transition-colors active:scale-95 ${inactiveColor}`}
       >
         {item.icon}
       </button>
@@ -110,7 +110,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       <div
         className={`pointer-events-auto h-[62px] rounded-full px-[7px] grid grid-cols-[1fr_auto_1fr] items-center backdrop-blur-xl ${pillClass}`}
       >
-        <div className="flex items-center justify-between pr-2 min-w-0">
+        <div className="flex items-center justify-between gap-1 pr-2 min-w-0">
           {renderItem(items[0])}
           {renderItem(items[1])}
         </div>
@@ -129,7 +129,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
           <QrCode className="w-[22px] h-[22px]" strokeWidth={2.2} />
         </button>
 
-        <div className="flex items-center justify-between pl-2 min-w-0">
+        <div className="flex items-center justify-between gap-1 pl-2 min-w-0">
           {renderItem(items[2])}
           {renderItem(items[3])}
         </div>
