@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.vercel/
+
+# OS & editor junk
+.DS_Store
+*.log
+
+# Local Figma exports & generated screenshot bundles (kept locally)
+figma-exports/
+app-screenshots/
+public/screens/
+/0*.png
+/1*.png
