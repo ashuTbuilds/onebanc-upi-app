@@ -369,11 +369,11 @@ export const LinkBankScreen: React.FC = () => {
               key={b.name}
               type="button"
               onClick={() => setSelected(b.name)}
-              className={`min-h-[86px] rounded-[18px] bg-white border flex flex-col items-center justify-center gap-2 p-2 transition-all ${
+              className={`min-h-[88px] rounded-[18px] bg-white border flex flex-col items-center justify-center gap-1.5 px-2.5 py-3 transition-all ${
                 selected === b.name ? 'border-[#0D1120] ring-1 ring-[#0D1120] shadow-sm' : 'border-[#ECEFF4]'
               }`}
             >
-              <BankLogo bank={b.key} size={36} />
+              <BankLogo bank={b.key} variant="full" />
               <span className="text-[11px] font-bold text-[#0D1120]">{b.name}</span>
             </button>
           ))}
